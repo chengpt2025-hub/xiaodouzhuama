@@ -202,8 +202,17 @@ if __name__ == "__main__":
     ap.add_argument("--loops", type=int, default=int(os.getenv("RADAR_LOOPS", "1")))
     ap.add_argument("--interval", type=int, default=int(os.getenv("RADAR_INTERVAL", "60")))
     a = ap.parse_args()
+    # 工作流整轮限时 20 分钟（含装环境约 4 分钟），超时会整轮作废、数据不更新。
+    # 所以扫描部分最多用 10 分钟：第一轮跑完如果已经超过 5 分钟，就不再跑第二轮；
+    # 第二轮起跳过最慢的 Scrapling（它每轮只需要跑一次）。
+    t_start = time.time()
     for i in range(a.loops):
         os.makedirs(os.path.dirname(a.state) or ".", exist_ok=True)
+        if i > 0:
+            os.environ["RADAR_SOURCES"] = ",".join(k for k in SOURCES if k != "scrapling")
         run(a.out, a.state, a.state)
         if i < a.loops - 1:
+            if time.time() - t_start > 300:
+                print(f"已用 {int(time.time() - t_start)} 秒，跳过后面的轮次，保证本轮按时发布")
+                break
             time.sleep(a.interval)
